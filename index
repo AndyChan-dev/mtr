@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="zh-HK" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0B0F19" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="香港港鐵屯馬線、輕鐵實時到站時間及香港天文台天氣監察（天水圍 ⇄ 尖東）" />
+  <title>天水圍 ⇄ 尖東 實時通勤監察</title>
+
+  <!-- Inline Web App Manifest for Android Chrome "Add to Home Screen" -->
+  <link rel="manifest" href='data:application/manifest+json,{"name":"天水圍⇄尖東 實時通勤監察","short_name":"通勤監察","start_url":".","display":"standalone","background_color":"#0B0F19","theme_color":"#0B0F19","orientation":"portrait","icons":[{"src":"data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Crect width=%27100%27 height=%27100%27 rx=%2722%27 fill=%27%239A3B26%27/%3E%3Ctext x=%2750%27 y=%2765%27 font-size=%2750%27 text-anchor=%27middle%27 fill=%27white%27%3E🚆%3C/text%3E%3C/svg%3E","sizes":"192x192","type":"image/svg+xml"}]}' />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Noto Sans TC & JetBrains Mono for crisp tabular numbers -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'system-ui', '-apple-system', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            bgDark: '#0B0F19',
+            cardDark: '#131A2A',
+            cardBorder: '#1E293B',
+            tmlBrown: '#9A3B26',
+            lrt751: '#F58220',
+            lrt705: '#76BC21',
+            lrt706: '#9333EA',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #0B0F19;
+      color: #F8FAFC;
+      font-family: 'Noto Sans TC', system-ui, -apple-system, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      overflow-x: hidden;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(239, 68, 68, 0.8); }
+      50% { border-color: rgba(249, 115, 22, 0.4); }
+    }
+    .alert-pulse {
+      animation: pulse-border 2s infinite;
+    }
+    /* Smooth custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0F19;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased selection:bg-amber-500/30">
+
+  <!-- 1. 頂部狀態欄與系統控制 (Sticky Header) -->
+  <header class="sticky top-0 z-50 bg-[#0B0F19]/95 backdrop-blur-md border-b border-slate-800/90 shadow-lg">
+    <div class="max-w-xl mx-auto px-3.5 pt-3 pb-2.5">
+      
+      <!-- 第一行：即時香港時間 + 手動更新按鈕 -->
+      <div class="flex items-center justify-between gap-2 mb-2.5">
+        <div class="flex flex-col">
+          <div class="flex items-center gap-1.5">
+            <span class="inline-block w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span class="text-[11px] font-medium tracking-wider text-slate-400 uppercase">香港實時標準時間</span>
+          </div>
+          <div id="hk-clock" class="text-sm sm:text-base font-bold text-white tabular-nums tracking-tight mt-0.5">
+            載入時間中...
+          </div>
+        </div>
+
+        <!-- 手動更新按鈕與倒數計時 -->
+        <div class="flex items-center gap-2">
+          <div class="text-right hidden xs:block">
+            <div id="countdown-text" class="text-xs font-mono font-bold text-sky-400 tabular-nums">60s 後更新</div>
+            <div id="last-updated-text" class="text-[10px] text-slate-400 tabular-nums">更新於 --:--</div>
+          </div>
+          <button
+            id="manual-refresh-btn"
+            onclick="manualRefresh()"
+            aria-label="手動更新數據"
+            class="flex items-center justify-center gap-1.5 bg-sky-600 hover:bg-sky-500 active:scale-95 text-white font-bold text-xs sm:text-sm px-3.5 py-2.5 rounded-xl shadow-md shadow-sky-900/30 transition-all min-h-[42px]"
+          >
+            <svg id="refresh-icon" class="w-4 h-4 transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>手動更新</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 手機超窄螢幕專用狀態小列 -->
+      <div class="flex xs:hidden items-center justify-between text-[11px] text-slate-400 mb-2 px-0.5">
+        <span id="last-updated-mobile" class="tabular-nums">更新於 --:--:--</span>
+        <span id="countdown-mobile" class="font-mono font-bold text-sky-400 tabular-nums">60s 後自動更新</span>
+      </div>
+
+      <!-- 大型方向切換按鈕 (Direction Toggle Tabs) -->
+      <div class="grid grid-cols-2 gap-2 bg-slate-900/90 p-1.5 rounded-2xl border border-slate-800" role="tablist" aria-label="通勤方向切換">
+        <button
+          id="tab-dir-A"
+          role="tab"
+          aria-selected="true"
+          onclick="setDirection('A')"
+          class="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl font-bold transition-all min-h-[54px] bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-lg shadow-orange-950/50"
+        >
+          <span class="text-[11px] opacity-90 font-medium tracking-wide">方向 A・出市區</span>
+          <span class="text-sm sm:text-base font-black tracking-tight mt-0.5 flex items-center gap-1">
+            天水圍 <span class="text-amber-200">➔</span> 尖東
+          </span>
+        </button>
+
+        <button
+          id="tab-dir-B"
+          role="tab"
+          aria-selected="false"
+          onclick="setDirection('B')"
+          class="flex flex-col items-center justify-center py-2.5 px-2 rounded-xl font-bold transition-all min-h-[54px] text-slate-400 hover:text-slate-200 hover:bg-slate-800/60"
+        >
+          <span class="text-[11px] opacity-80 font-medium tracking-wide">方向 B・回天水圍</span>
+          <span class="text-sm sm:text-base font-black tracking-tight mt-0.5 flex items-center gap-1">
+            尖東 <span class="text-sky-400">➔</span> 天水圍
+          </span>
+        </button>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- 主內容區 -->
+  <main class="flex-1 max-w-xl w-full mx-auto px-3.5 py-3.5 space-y-4">
+
+    <!-- 2. 服務狀態與異常監察 -->
+    <section aria-label="服務狀態監察" class="space-y-2.5">
+      <!-- 異常警告橫幅 (預設隱藏，當偵測到延誤/故障時顯示) -->
+      <div id="disruption-banner" class="hidden rounded-2xl bg-gradient-to-r from-red-950/95 via-red-900/90 to-orange-950/95 border-2 border-red-500 p-3.5 shadow-lg shadow-red-950/40 alert-pulse">
+        <div class="flex items-start gap-3">
+          <div class="p-2 bg-red-500/20 rounded-xl text-red-400 shrink-0 mt-0.5">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+            </svg>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-black uppercase tracking-wider px-2 py-0.5 rounded bg-red-600 text-white">服務受阻 / 延誤警報</span>
+              <span id="disruption-time" class="text-[11px] text-red-200 font-mono"></span>
+            </div>
+            <h2 id="disruption-title" class="text-sm sm:text-base font-bold text-white mt-1.5 leading-snug">
+              受影響路線資訊
+            </h2>
+            <p id="disruption-detail" class="text-xs sm:text-sm text-red-100/90 mt-1 leading-relaxed">
+              詳細異常情況載入中...
+            </p>
+            <div id="disruption-recovery" class="mt-2 pt-2 border-t border-red-500/30 text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+              <span>⏱ 預計恢復正常時間：</span>
+              <span id="disruption-recovery-val">待港鐵官方公佈</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 路線狀態總覽列 (輕鐵 / 屯馬線 / 東鐵線) -->
+      <div class="bg-[#131A2A] border border-slate-800/90 rounded-2xl p-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 text-xs font-bold text-slate-300">
+          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+          </svg>
+          <span>實時路況監察</span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-1.5">
+          <!-- 輕鐵狀態 -->
+          <div id="status-pill-lrt" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>輕鐵：服務正常</span>
+          </div>
+          <!-- 屯馬線狀態 -->
+          <div id="status-pill-tml" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>屯馬線：服務正常</span>
+          </div>
+          <!-- 東鐵線狀態 -->
+          <div id="status-pill-eal" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-bold">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            <span>東鐵線：服務正常</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. 路線與實時班次顯示區 (動態根據方向 A / B 切換渲染) -->
+    <section id="schedule-container" aria-label="實時列車班次" class="space-y-3.5">
+      <!-- 載入骨架畫面 -->
+      <div class="bg-[#131A2A] border border-slate-800 rounded-2xl p-4 animate-pulse space-y-3">
+        <div class="h-5 bg-slate-800 rounded w-1/2"></div>
+        <div class="h-16 bg-slate-800/70 rounded-xl"></div>
+        <div class="h-16 bg-slate-800/70 rounded-xl"></div>
+      </div>
+    </section>
+
+    <!-- 4. 底部香港天文台即時天氣資訊 -->
+    <section aria-label="香港天文台即時天氣" class="bg-[#131A2A] border border-slate-800/90 rounded-2xl p-4 shadow-md space-y-3.5">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <div class="flex items-center gap-2">
+          <span class="text-lg">🌤️</span>
+          <div>
+            <h2 class="text-sm font-bold text-white leading-none">香港天文台・即時天氣</h2>
+            <p id="weather-update-time" class="text-[11px] text-slate-400 mt-1">正在同步天文台開放數據...</p>
+          </div>
+        </div>
+        <div id="weather-icon-box" class="flex items-center gap-2 bg-slate-900/90 px-2.5 py-1.5 rounded-xl border border-slate-800">
+          <img id="hko-weather-icon" src="" alt="天氣圖示" class="w-8 h-8 object-contain hidden" onerror="this.style.display='none'" />
+          <span id="hko-weather-emoji" class="text-2xl">⛅</span>
+          <div class="text-right">
+            <div id="hko-main-temp" class="text-lg font-black text-white tabular-nums leading-none">--°C</div>
+            <div id="hko-humidity" class="text-[11px] text-sky-400 font-medium tabular-nums mt-0.5">濕度 --%</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 重點分區氣溫卡片 (天水圍/流浮山 vs 尖沙咀/九龍城) -->
+      <div class="grid grid-cols-2 gap-2.5">
+        <!-- 天水圍 / 流浮山 -->
+        <div class="bg-slate-900/80 border border-slate-800/90 rounded-xl p-3 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-bold text-amber-400 flex items-center gap-1">
+              <span>📍 新界西北・出發/家居</span>
+            </div>
+            <div id="tsw-station-name" class="text-xs font-bold text-slate-200 mt-0.5">天水圍 / 流浮山</div>
+          </div>
+          <div id="tsw-temp" class="text-xl font-black text-white tabular-nums">--°C</div>
+        </div>
+
+        <!-- 尖沙咀 / 九龍城 -->
+        <div class="bg-slate-900/80 border border-slate-800/90 rounded-xl p-3 flex items-center justify-between">
+          <div>
+            <div class="text-[11px] font-bold text-sky-400 flex items-center gap-1">
+              <span>📍 九龍市區・尖東一帶</span>
+            </div>
+            <div id="tst-station-name" class="text-xs font-bold text-slate-200 mt-0.5">尖沙咀 / 九龍城</div>
+          </div>
+          <div id="tst-temp" class="text-xl font-black text-white tabular-nums">--°C</div>
+        </div>
+      </div>
+
+      <!-- 生效中的天氣警告信號 -->
+      <div id="weather-warnings-box" class="bg-slate-900/60 border border-slate-800/80 rounded-xl p-3">
+        <div class="text-xs font-bold text-slate-300 mb-1.5 flex items-center justify-between">
+          <span>⚠️ 生效天氣警告信號</span>
+          <span id="warning-count-badge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400">檢查中</span>
+        </div>
+        <div id="weather-warnings-list" class="flex flex-wrap gap-2 text-xs text-slate-400">
+          現時沒有生效的天氣警告信號
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部 Android 安裝提示與測試工具 -->
+    <footer class="pt-1 pb-6 text-center space-y-2.5">
+      <div class="bg-slate-900/60 border border-slate-800/70 rounded-xl p-2.5 text-[11px] text-slate-400 leading-relaxed">
+        📱 <strong class="text-slate-300">Android 手機使用貼士</strong>：點擊瀏覽器右上角「<span class="text-white font-bold">⋮</span>」選單 ➔ 選擇「<span class="text-sky-400 font-bold">加到主畫面 / 安裝應用程式</span>」，即可像原生 App 一樣全螢幕一鍵開啟。
+      </div>
+      <div class="flex items-center justify-center gap-3 text-[11px] text-slate-500">
+        <span>數據來源：香港政府資料一線通 & 天文台</span>
+        <span>•</span>
+        <button id="toggle-sim-btn" onclick="toggleSimulateDisruption()" class="underline hover:text-amber-400 transition-colors">
+          模擬異常測試：關
+        </button>
+      </div>
+    </footer>
+
+  </main>
+
+  <script>
+    /**
+     * ============================================================================
+     * 應用程式狀態與設定 (State & Configuration)
+     * ============================================================================
+     */
+    const STATE = {
+      direction: localStorage.getItem('commute_direction') || 'A', // 'A': 天水圍 -> 尖東, 'B': 尖東 -> 天水圍
+      countdown: 60,
+      isRefreshing: false,
+      simulateDisruption: false,
+      lastUpdated: null,
+      // 儲存最新抓取的 API 數據
+      data: {
+        lrt490: null, // 翠湖站 (方向 A: 751)
+        lrt460: null, // 天瑞站 (方向 A: 705)
+        lrt430: null, // 天水圍站 (方向 B: 751, 706, 705)
+        tmlTis: null, // 屯馬線 天水圍站 (方向 A)
+        tmlEts: null, // 屯馬線 尖東站 (方向 B)
+        ealAdm: null, // 東鐵線 金鐘站 (僅作全線服務狀態監察參考)
+        weatherRhr: null,
+        weatherWarn: null,
+        errors: {}
+      }
+    };
+
+    // 屯馬線 天水圍 <-> 尖東 預設平均行車時間（分鐘）
+    const TML_TRAVEL_MINUTES = 32;
+
+    // 星期對照表
+    const WEEKDAYS_TC = ['日', '一', '二', '三', '四', '五', '六'];
+
+    // 路線顏色設定
+    const ROUTE_STYLES = {
+      '751': { bg: 'bg-[#F58220]', text: 'text-white', border: 'border-[#F58220]/40', badgeHex: '#F58220', label: '輕鐵 751 線' },
+      '705': { bg: 'bg-[#76BC21]', text: 'text-slate-950', border: 'border-[#76BC21]/40', badgeHex: '#76BC21', label: '輕鐵 705 線' },
+      '706': { bg: 'bg-[#9333EA]', text: 'text-white', border: 'border-[#9333EA]/40', badgeHex: '#9333EA', label: '輕鐵 706 線' },
+      'TML': { bg: 'bg-[#9A3B26]', text: 'text-white', border: 'border-[#9A3B26]/50', badgeHex: '#9A3B26', label: '港鐵 屯馬線' }
+    };
+
+    /**
+     * ============================================================================
+     * 1. 香港實時時間與每秒跳動更新 (Hong Kong Time Engine)
+     * ============================================================================
+     */
+    function getHKNow() {
+      // 強制轉換為香港時區 (UTC+8)
+      const now = new Date();
+      const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+      return new Date(utc + 3600000 * 8);
+    }
+
+    function pad2(n) {
+      return String(n).padStart(2, '0');
+    }
+
+    function formatHKFullDateTime(dateObj) {
+      const y = dateObj.getFullYear();
+      const m = pad2(dateObj.getMonth() + 1);
+      const d = pad2(dateObj.getDate());
+      const w = WEEKDAYS_TC[dateObj.getDay()];
+      const hh = pad2(dateObj.getHours());
+      const mm = pad2(dateObj.getMinutes());
+      const ss = pad2(dateObj.getSeconds());
+      return `${y}年${m}月${d}日 (星期${w}) ${hh}:${mm}:${ss}`;
+    }
+
+    function formatHHMM(dateObj) {
+      return `${pad2(dateObj.getHours())}:${pad2(dateObj.getMinutes())}`;
+    }
+
+    function tickClockAndCountdown() {
+      const hkNow = getHKNow();
+      const clockEl = document.getElementById('hk-clock');
+      if (clockEl) {
+        clockEl.textContent = formatHKFullDateTime(hkNow);
+      }
+
+      // 倒數計時處理
+      if (!STATE.isRefreshing) {
+        STATE.countdown -= 1;
+        if (STATE.countdown <= 0) {
+          STATE.countdown = 60;
+          fetchAllData();
+        }
+      }
+
+      const cdText = `${STATE.countdown}s 後更新`;
+      const cdEl = document.getElementById('countdown-text');
+      const cdMobileEl = document.getElementById('countdown-mobile');
+      if (cdEl) cdEl.textContent = cdText;
+      if (cdMobileEl) cdMobileEl.textContent = `${STATE.countdown}s 後自動更新`;
+    }
+
+    /**
+     * ============================================================================
+     * 2. 通勤方向切換邏輯 (Direction Toggle A / B)
+     * ============================================================================
+     */
+    function setDirection(dir) {
+      STATE.direction = dir;
+      localStorage.setItem('commute_direction', dir);
+
+      const tabA = document.getElementById('tab-dir-A');
+      const tabB = document.getElementById('tab-dir-B');
+
+      if (dir === 'A') {
+        tabA.className = 'flex flex-col items-center justify-center py-2.5 px-2 rounded-xl font-bold transition-all min-h-[54px] bg-gradient-to-br from-amber-600 to-orange-700 text-white shadow-lg shadow-orange-950/50';
+        tabA.setAttribute('aria-selected', 'true');
+        tabB.className = 'flex flex-col items-center justify-center py-2.5 px-2 rounded-xl font-bold transition-all min-h-[54px] text-slate-400 hover:text-slate-200 hover:bg-slate-800/60';
+        tabB.setAttribute('aria-selected', 'false');
+      } else {
+        tabB.className = 'flex flex-col items-center justify-center py-2.5 px-2 rounded-xl font-bold transition-all min-h-[54px] bg-gradient-to-br from-sky-600 to-blue-700 text-white shadow-lg shadow-blue-950/50';
+        tabB.setAttribute('aria-selected', 'true');
+        tabA.className = 'flex flex-col items-center justify-center py-2.5 px-2 rounded-xl font-bold transition-all min-h-[54px] text-slate-400 hover:text-slate-200 hover:bg-slate-800/60';
+        tabA.setAttribute('aria-selected', 'false');
+      }
+
+      renderSchedules();
+    }
+
+    /**
+     * ============================================================================
+     * 3. 數據獲取引擎 (MTR Heavy Rail, LRT, HKO Weather APIs)
+     * ============================================================================
+     */
+    async function fetchWithTimeout(url, timeoutMs = 9000) {
+      const controller = new AbortController();
+      const id = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: controller.signal, cache: 'no-store' });
+        clearTimeout(id);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } catch (err) {
+        clearTimeout(id);
+        throw err;
+      }
+    }
+
+    async function manualRefresh() {
+      if (STATE.isRefreshing) return;
+      STATE.countdown = 60;
+      await fetchAllData();
+    }
+
+    async function fetchAllData() {
+      STATE.isRefreshing = true;
+      const icon = document.getElementById('refresh-icon');
+      const btn = document.getElementById('manual-refresh-btn');
+      if (icon) icon.classList.add('animate-spin');
+      if (btn) btn.classList.add('opacity-80');
+
+      const endpoints = {
+        lrt490: 'https://rt.data.gov.hk/v1/transport/mtr/lrt/getSchedule?station_id=490',
+        lrt460: 'https://rt.data.gov.hk/v1/transport/mtr/lrt/getSchedule?station_id=460',
+        lrt430: 'https://rt.data.gov.hk/v1/transport/mtr/lrt/getSchedule?station_id=430',
+        tmlTis: 'https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=TML&sta=TIS&lang=TC',
+        tmlEts: 'https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=TML&sta=ETS&lang=TC',
+        ealAdm: 'https://rt.data.gov.hk/v1/transport/mtr/getSchedule.php?line=EAL&sta=ADM&lang=TC',
+        weatherRhr: 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=rhrread&lang=tc',
+        weatherWarn: 'https://data.weather.gov.hk/weatherAPI/opendata/weather.php?dataType=warnsum&lang=tc'
+      };
+
+      const keys = Object.keys(endpoints);
+      const results = await Promise.allSettled(keys.map(k => fetchWithTimeout(endpoints[k])));
+
+      STATE.data.errors = {};
+      keys.forEach((key, idx) => {
+        if (results[idx].status === 'fulfilled') {
+          STATE.data[key] = results[idx].value;
+        } else {
+          STATE.data.errors[key] = results[idx].reason?.message || '連線逾時';
+        }
+      });
+
+      const hkNow = getHKNow();
+      STATE.lastUpdated = hkNow;
+      const timeStr = `${pad2(hkNow.getHours())}:${pad2(hkNow.getMinutes())}:${pad2(hkNow.getSeconds())}`;
+      const luEl = document.getElementById('last-updated-text');
+      const luMobEl = document.getElementById('last-updated-mobile');
+      if (luEl) luEl.textContent = `更新於 ${timeStr}`;
+      if (luMobEl) luMobEl.textContent = `更新於 ${timeStr}`;
+
+      // 渲染各區塊
+      evaluateServiceStatus();
+      renderSchedules();
+      renderWeather();
+
+      STATE.isRefreshing = false;
+      STATE.countdown = 60;
+      if (icon) icon.classList.remove('animate-spin');
+      if (btn) btn.classList.remove('opacity-80');
+    }
+
+    /**
+     * ============================================================================
+     * 4. 服務狀態與異常監察邏輯 (Service Status & Disruption Monitor)
+     * ============================================================================
+     */
+    function toggleSimulateDisruption() {
+      STATE.simulateDisruption = !STATE.simulateDisruption;
+      const btn = document.getElementById('toggle-sim-btn');
+      if (btn) {
+        btn.textContent = `模擬異常測試：${STATE.simulateDisruption ? '開（點擊關閉）' : '關'}`;
+        btn.classList.toggle('text-amber-400', STATE.simulateDisruption);
+      }
+      evaluateServiceStatus();
+    }
+
+    function setPillStatus(elId, label, isAlert) {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      if (isAlert) {
+        el.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-red-950/90 border border-red-500 text-red-200 text-xs font-bold animate-pulse';
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-red-500"></span><span>${label}：服務受阻</span>`;
+      } else {
+        el.className = 'flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-950/70 border border-emerald-500/40 text-emerald-300 text-xs font-bold';
+        el.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400"></span><span>${label}：服務正常</span>`;
+      }
+    }
+
+    function evaluateServiceStatus() {
+      const alerts = [];
+      let lrtAlert = false;
+      let tmlAlert = false;
+      let ealAlert = false;
+
+      // 檢查輕鐵 API 狀態
+      ['lrt490', 'lrt460', 'lrt430'].forEach(key => {
+        const res = STATE.data[key];
+        if (res && res.status === 0) {
+          lrtAlert = true;
+          alerts.push({
+            line: '輕鐵 (天水圍區)',
+            detail: res.message || '輕鐵服務出現延誤或臨時改道，請留意車站廣播。',
+            recovery: res.recovery_time || '待港鐵官方公佈'
+          });
+        }
+      });
+
+      // 檢查屯馬線 API 狀態
+      ['tmlTis', 'tmlEts'].forEach(key => {
+        const res = STATE.data[key];
+        if (res && (res.status === 0 || res.isdelay === 'Y')) {
+          tmlAlert = true;
+          alerts.push({
+            line: '港鐵 屯馬線',
+            detail: res.message || '屯馬線列車服務受阻或有延誤，候車時間可能較長。',
+            recovery: res.url ? '請參閱港鐵官方網頁最新公佈' : '待港鐵官方公佈'
+          });
+        }
+      });
+
+      // 檢查東鐵線 API 狀態
+      const eal = STATE.data.ealAdm;
+      if (eal && (eal.status === 0 || eal.isdelay === 'Y')) {
+        ealAlert = true;
+        alerts.push({
+          line: '港鐵 東鐵線',
+          detail: eal.message || '東鐵線列車服務受阻或出現延誤。',
+          recovery: '待港鐵官方公佈'
+        });
+      }
+
+      // 若開啟模擬異常測試
+      if (STATE.simulateDisruption) {
+        tmlAlert = true;
+        lrtAlert = true;
+        alerts.unshift({
+          line: '【測試警報】港鐵屯馬線 及 輕鐵 751 線',
+          detail: '受架空電纜或信號設備故障影響，天水圍站至屯門站之間列車服務暫停，輕鐵 751 線改道行駛。',
+          recovery: '預計約 45 分鐘後逐步恢復正常服務'
+        });
+      }
+
+      // 更新狀態膠囊
+      setPillStatus('status-pill-lrt', '輕鐵', lrtAlert);
+      setPillStatus('status-pill-tml', '屯馬線', tmlAlert);
+      setPillStatus('status-pill-eal', '東鐵線', ealAlert);
+
+      // 更新異常橫幅
+      const banner = document.getElementById('disruption-banner');
+      if (alerts.length > 0) {
+        // 去除重複路線警報
+        const uniqueAlert = alerts[0];
+        const affectedLines = [...new Set(alerts.map(a => a.line))].join('、');
+        document.getElementById('disruption-title').textContent = `受影響路線：${affectedLines}`;
+        document.getElementById('disruption-detail').textContent = uniqueAlert.detail;
+        document.getElementById('disruption-recovery-val').textContent = uniqueAlert.recovery;
+        document.getElementById('disruption-time').textContent = formatHHMM(getHKNow());
+        banner.classList.remove('hidden');
+      } else {
+        banner.classList.add('hidden');
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 5. 實時班次解析與渲染引擎 (LRT & MTR Schedule Parser & Renderer)
+     * ============================================================================
+     */
+
+    /**
+     * 解析輕鐵 API 單一車站的所有班次
+     * 輕鐵 API 格式：{ platform_list: [ { platform_id: 1, route_list: [ { route_no, dest_ch, time_ch, time_en, train_length, stop } ] } ] }
+     */
+    function parseLrtTrains(apiData, routeNo, destKeywords) {
+      if (!apiData || !Array.isArray(apiData.platform_list)) return [];
+      const hkNow = getHKNow();
+      const matchedTrains = [];
+
+      apiData.platform_list.forEach(plat => {
+        const platId = plat.platform_id;
+        if (!Array.isArray(plat.route_list)) return;
+
+        plat.route_list.forEach(train => {
+          if (train.stop === 1) return; // 已停止服務班次
+          if (String(train.route_no) !== String(routeNo)) return;
+
+          const destCh = train.dest_ch || '';
+          // 檢查目的地是否符合方向關鍵字（若 keywords 為空則全收）
+          const isMatch = destKeywords.length === 0 || destKeywords.some(kw => destCh.includes(kw));
+          if (!isMatch) return;
+
+          // 解析剩餘分鐘數：time_ch 可能是 "即將抵達"、"正在離開"、"2 分鐘" 或 "-"
+          const rawTime = (train.time_ch || train.time_en || '').trim();
+          let mins = 0;
+          if (rawTime.includes('即將') || rawTime.includes('到達') || rawTime.includes('離開') || rawTime.toLowerCase().includes('arriving')) {
+            mins = 0;
+          } else {
+            const numMatch = rawTime.match(/(\d+)/);
+            mins = numMatch ? parseInt(numMatch[1], 10) : 0;
+          }
+
+          // 推算預計到達時間 HH:MM
+          const etaDate = new Date(hkNow.getTime() + mins * 60000);
+          const etaHHMM = formatHHMM(etaDate);
+
+          matchedTrains.push({
+            platform: `${platId}號月台`,
+            destCh: destCh,
+            etaHHMM: etaHHMM,
+            mins: mins,
+            rawTimeText: mins <= 1 ? (mins === 0 ? '即將到達' : '1 分鐘') : `${mins} 分鐘`,
+            trainLength: train.train_length || 1
+          });
+        });
+      });
+
+      // 按剩餘分鐘排序
+      matchedTrains.sort((a, b) => a.mins - b.mins);
+      return matchedTrains.slice(0, 3); // 最多顯示下 3 班車
+    }
+
+    /**
+     * 解析港鐵重鐵 (屯馬線 TML) API 班次
+     * 格式：{ data: { "TML-TIS": { UP: [ { plat, time, dest, seq } ], DOWN: [...] } } }
+     */
+    function parseMtrTrains(apiData, staCode, directionKey, destStationName, travelMinutes) {
+      const stationKey = `TML-${staCode}`;
+      const staObj = apiData?.data?.[stationKey];
+      if (!staObj || !Array.isArray(staObj[directionKey])) return [];
+
+      const hkNow = getHKNow();
+      const trains = [];
+
+      staObj[directionKey].forEach(item => {
+        // item.time 格式通常為 "2026-12-08 15:12:00"
+        if (!item.time) return;
+        const depDate = new Date(item.time.replace(' ', 'T') + '+08:00');
+        if (isNaN(depDate.getTime())) return;
+
+        const diffMs = depDate.getTime() - hkNow.getTime();
+        const mins = Math.max(0, Math.round(diffMs / 60000));
+
+        // 推算到達目的地時間 (+32 分鐘)
+        const destArrDate = new Date(depDate.getTime() + travelMinutes * 60000);
+
+        trains.push({
+          platform: `${item.plat}號月台`,
+          depHHMM: formatHHMM(depDate),
+          mins: mins,
+          rawTimeText: mins <= 1 ? (mins === 0 ? '即將到達' : '1 分鐘') : `${mins} 分鐘`,
+          destArrHHMM: formatHHMM(destArrDate),
+          destStationName: destStationName,
+          terminusCode: item.dest
+        });
+      });
+
+      return trains.slice(0, 3);
+    }
+
+    /**
+     * 產生單一路線卡片的 HTML
+     */
+    function buildRouteCardHTML({
+      routeKey,
+      badgeText,
+      title,
+      subtitle,
+      trains,
+      isHeavyRail = false,
+      errorMsg = null
+    }) {
+      const style = ROUTE_STYLES[routeKey] || ROUTE_STYLES['TML'];
+
+      let bodyHTML = '';
+
+      if (errorMsg && trains.length === 0) {
+        bodyHTML = `
+          <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-400 flex items-center justify-between">
+            <span>⚠️ 暫時未能獲取實時班次 (${errorMsg})</span>
+            <button onclick="manualRefresh()" class="text-sky-400 font-bold underline ml-2">重試</button>
+          </div>
+        `;
+      } else if (trains.length === 0) {
+        bodyHTML = `
+          <div class="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 text-xs text-slate-400 text-center">
+            暫無即將開出班次資料（可能已過尾班車時間或系統更新中）
+          </div>
+        `;
+      } else {
+        bodyHTML = `<div class="space-y-2.5">` + trains.map((t, index) => {
+          const isNext = index === 0;
+          const timeDisplay = isHeavyRail ? t.depHHMM : t.etaHHMM;
+          const urgentColor = t.mins <= 2 ? 'text-amber-400' : 'text-emerald-400';
+
+          return `
+            <div class="rounded-xl p-3 transition-all ${isNext ? 'bg-slate-900/95 border border-slate-700/90 shadow-inner' : 'bg-slate-900/50 border border-slate-800/70 opacity-90'}">
+              <div class="flex items-center justify-between gap-2">
+                <!-- 左側：月台編號 + 終點提示 -->
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs sm:text-sm font-black text-white shrink-0">
+                    ${t.platform}
+                  </span>
+                  <div class="min-w-0">
+                    <div class="text-xs text-slate-400 truncate">
+                      ${isHeavyRail ? `開出時間 <strong class="text-slate-200 font-mono text-sm">${timeDisplay}</strong>` : `預計到站 <strong class="text-slate-200 font-mono text-sm">${timeDisplay}</strong>`}
+                    </div>
+                    ${!isHeavyRail && t.destCh ? `<div class="text-[11px] text-slate-500 truncate">列車終點：${t.destCh} ${t.trainLength === 2 ? '• 雙卡' : ''}</div>` : ''}
+                  </div>
+                </div>
+
+                <!-- 右側：距離現在剩餘分鐘 -->
+                <div class="text-right shrink-0">
+                  <div class="text-lg sm:text-xl font-black ${urgentColor} tabular-nums leading-none">
+                    ${t.rawTimeText}
+                  </div>
+                  <div class="text-[10px] text-slate-400 mt-1 font-mono">
+                    ${isNext ? '下班車' : `第 ${index + 1} 班`}
+                  </div>
+                </div>
+              </div>
+
+              ${isHeavyRail ? `
+                <!-- 港鐵長途段專屬：預計到達目的地時間 -->
+                <div class="mt-2.5 pt-2 border-t border-slate-800/90 flex items-center justify-between text-xs">
+                  <span class="text-slate-400 flex items-center gap-1">
+                    <span>🏁 預計到達${t.destStationName}時間</span>
+                    <span class="text-[10px] text-slate-500">(約${TML_TRAVEL_MINUTES}分鐘車程)</span>
+                  </span>
+                  <span class="font-mono font-black text-sm text-amber-300 bg-amber-950/50 border border-amber-500/30 px-2 py-0.5 rounded-md tabular-nums">
+                    ${t.destArrHHMM}
+                  </span>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('') + `</div>`;
+      }
+
+      return `
+        <article class="bg-[#131A2A] border ${style.border} rounded-2xl p-3.5 shadow-md">
+          <!-- 卡片標題列 -->
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="${style.bg} ${style.text} font-black text-xs sm:text-sm px-2.5 py-1 rounded-lg shadow-sm shrink-0 tracking-wide">
+                ${badgeText}
+              </span>
+              <div class="min-w-0">
+                <h3 class="text-sm sm:text-base font-black text-white truncate leading-tight">${title}</h3>
+                <p class="text-[11px] text-slate-400 truncate mt-0.5">${subtitle}</p>
+              </div>
+            </div>
+          </div>
+          <!-- 班次列表 -->
+          ${bodyHTML}
+        </article>
+      `;
+    }
+
+    function renderSchedules() {
+      const container = document.getElementById('schedule-container');
+      if (!container) return;
+
+      let html = '';
+
+      if (STATE.direction === 'A') {
+        // ====================================================================
+        // 【方向 A：天水圍 -> 尖東】
+        // ====================================================================
+
+        // 1. 輕鐵 751 線：翠湖站 (490) -> 往天水圍站方向 (終點：友愛 / 天水圍)
+        let lrt751Trains = parseLrtTrains(STATE.data.lrt490, '751', ['友愛', '天水圍']);
+        // 後備容錯：若API終點名稱不同，顯示該站所有751班次並標註實際方向
+        if (lrt751Trains.length === 0) {
+          lrt751Trains = parseLrtTrains(STATE.data.lrt490, '751', []);
+        }
+
+        html += buildRouteCardHTML({
+          routeKey: '751',
+          badgeText: '751 線',
+          title: '翠湖站 ➔ 往天水圍站方向',
+          subtitle: '輕鐵接駁・翠湖站上車',
+          trains: lrt751Trains,
+          isHeavyRail: false,
+          errorMsg: STATE.data.errors.lrt490
+        });
+
+        // 2. 輕鐵 705 線：天瑞站 (460) -> 往天水圍站方向 (順時針循環線往天逸/天水圍)
+        let lrt705Trains = parseLrtTrains(STATE.data.lrt460, '705', ['天水圍', '天逸']);
+        if (lrt705Trains.length === 0) {
+          lrt705Trains = parseLrtTrains(STATE.data.lrt460, '705', []);
+        }
+
+        html += buildRouteCardHTML({
+          routeKey: '705',
+          badgeText: '705 線',
+          title: '天瑞站 ➔ 往天水圍站方向',
+          subtitle: '輕鐵接駁・天瑞站上車',
+          trains: lrt705Trains,
+          isHeavyRail: false,
+          errorMsg: STATE.data.errors.lrt460
+        });
+
+        // 3. 港鐵屯馬線：天水圍站 (TIS) -> 尖東站 (往烏溪沙 UP 方向)
+        const tmlOutTrains = parseMtrTrains(STATE.data.tmlTis, 'TIS', 'UP', '尖東站', TML_TRAVEL_MINUTES);
+
+        html += buildRouteCardHTML({
+          routeKey: 'TML',
+          badgeText: '屯馬線',
+          title: '天水圍站 ➔ 尖東站',
+          subtitle: '港鐵重鐵・往烏溪沙方向（直達尖東）',
+          trains: tmlOutTrains,
+          isHeavyRail: true,
+          errorMsg: STATE.data.errors.tmlTis
+        });
+
+      } else {
+        // ====================================================================
+        // 【方向 B：尖東 -> 天水圍】
+        // ====================================================================
+
+        // 1. 港鐵屯馬線：尖東站 (ETS) -> 天水圍站 (往屯門 DOWN 方向)
+        const tmlBackTrains = parseMtrTrains(STATE.data.tmlEts, 'ETS', 'DOWN', '天水圍站', TML_TRAVEL_MINUTES);
+
+        html += buildRouteCardHTML({
+          routeKey: 'TML',
+          badgeText: '屯馬線',
+          title: '尖東站 ➔ 天水圍站',
+          subtitle: '港鐵重鐵・往屯門方向（直達天水圍）',
+          trains: tmlBackTrains,
+          isHeavyRail: true,
+          errorMsg: STATE.data.errors.tmlEts
+        });
+
+        // 2. 輕鐵 751 線：天水圍站 (430) -> 往翠湖站方向 (往天逸)
+        let lrt751Back = parseLrtTrains(STATE.data.lrt430, '751', ['天逸', '翠湖']);
+        if (lrt751Back.length === 0) {
+          lrt751Back = parseLrtTrains(STATE.data.lrt430, '751', []);
+        }
+
+        html += buildRouteCardHTML({
+          routeKey: '751',
+          badgeText: '751 線',
+          title: '天水圍站 ➔ 往翠湖站方向',
+          subtitle: '輕鐵回家接駁・天水圍站上車（往天逸方向）',
+          trains: lrt751Back,
+          isHeavyRail: false,
+          errorMsg: STATE.data.errors.lrt430
+        });
+
+        // 3. 輕鐵 706 線：天水圍站 (430) -> 往天瑞站方向 (逆時針循環線經天瑞往天逸)
+        let lrt706Back = parseLrtTrains(STATE.data.lrt430, '706', ['天逸', '天水圍', '天瑞']);
+        if (lrt706Back.length === 0) {
+          lrt706Back = parseLrtTrains(STATE.data.lrt430, '706', []);
+        }
+
+        html += buildRouteCardHTML({
+          routeKey: '706',
+          badgeText: '706 線',
+          title: '天水圍站 ➔ 往天瑞站方向',
+          subtitle: '輕鐵回家接駁・天水圍站上車（706 循環線）',
+          trains: lrt706Back,
+          isHeavyRail: false,
+          errorMsg: STATE.data.errors.lrt430
+        });
+
+        // 4. 輕鐵 705 線：天水圍站 (430) -> 往銀座站方向 (順時針循環線經銀座往天逸)
+        let lrt705Back = parseLrtTrains(STATE.data.lrt430, '705', ['天逸', '天水圍', '銀座']);
+        if (lrt705Back.length === 0) {
+          lrt705Back = parseLrtTrains(STATE.data.lrt430, '705', []);
+        }
+
+        html += buildRouteCardHTML({
+          routeKey: '705',
+          badgeText: '705 線',
+          title: '天水圍站 ➔ 往銀座站方向',
+          subtitle: '輕鐵回家接駁・天水圍站上車（705 循環線）',
+          trains: lrt705Back,
+          isHeavyRail: false,
+          errorMsg: STATE.data.errors.lrt430
+        });
+      }
+
+      container.innerHTML = html;
+    }
+
+    /**
+     * ============================================================================
+     * 6. 香港天文台即時天氣與警告渲染 (HKO Weather & Warnings)
+     * ============================================================================
+     */
+    function getWeatherEmoji(iconCode) {
+      const code = Number(iconCode);
+      if ([50, 51, 52].includes(code)) return '☀️';
+      if ([53, 54].includes(code)) return '🌦️';
+      if ([60, 61].includes(code)) return '☁️';
+      if ([62, 63, 64, 65].includes(code)) return '🌧️';
+      if ([70, 71, 72, 73, 74, 75, 76, 77].includes(code)) return '🌙';
+      if ([80, 81, 82, 83, 84, 85].includes(code)) return '🌫️';
+      if ([90, 91, 92, 93].includes(code)) return '🌡️';
+      return '⛅';
+    }
+
+    function findDistrictTemp(tempList, preferredPlaces) {
+      if (!Array.isArray(tempList)) return null;
+      for (const place of preferredPlaces) {
+        const found = tempList.find(item => item.place && item.place.includes(place));
+        if (found) return found;
+      }
+      return null;
+    }
+
+    function renderWeather() {
+      const rhr = STATE.data.weatherRhr;
+      const warn = STATE.data.weatherWarn;
+
+      if (rhr) {
+        // 更新時間
+        if (rhr.updateTime) {
+          const dt = new Date(rhr.updateTime);
+          if (!isNaN(dt.getTime())) {
+            document.getElementById('weather-update-time').textContent = `天文台 ${formatHHMM(dt)} 實測報告`;
+          }
+        }
+
+        // 天氣圖示
+        if (Array.isArray(rhr.icon) && rhr.icon.length > 0) {
+          const iconCode = rhr.icon[0];
+          const imgEl = document.getElementById('hko-weather-icon');
+          const emojiEl = document.getElementById('hko-weather-emoji');
+          emojiEl.textContent = getWeatherEmoji(iconCode);
+          imgEl.src = `https://www.hko.gov.hk/images/HKOWxIconOutline/pic${iconCode}.png`;
+          imgEl.onload = () => {
+            imgEl.classList.remove('hidden');
+            emojiEl.classList.add('hidden');
+          };
+        }
+
+        // 濕度
+        const humData = rhr.humidity?.data?.[0];
+        if (humData && humData.value !== undefined) {
+          document.getElementById('hko-humidity').textContent = `濕度 ${humData.value}%`;
+        }
+
+        // 氣溫列表
+        const tempList = rhr.temperature?.data || [];
+
+        // 香港天文台總部 / 整體氣溫
+        const hkoHQ = findDistrictTemp(tempList, ['香港天文台', '九龍城', '京士柏']) || tempList[0];
+        if (hkoHQ) {
+          document.getElementById('hko-main-temp').textContent = `${hkoHQ.value}°C`;
+        }
+
+        // 天水圍 / 流浮山 / 濕地公園氣溫
+        const tswTempObj = findDistrictTemp(tempList, ['濕地公園', '流浮山', '天水圍', '元朗公園']);
+        if (tswTempObj) {
+          document.getElementById('tsw-station-name').textContent = `天水圍 (${tswTempObj.place})`;
+          document.getElementById('tsw-temp').textContent = `${tswTempObj.value}°C`;
+        }
+
+        // 尖沙咀 / 九龍城氣溫
+        const tstTempObj = findDistrictTemp(tempList, ['尖沙咀', '九龍城', '香港天文台', '京士柏']);
+        if (tstTempObj) {
+          const displayPlace = tstTempObj.place === '香港天文台' ? '尖沙咀・天文台' : tstTempObj.place;
+          document.getElementById('tst-station-name').textContent = displayPlace;
+          document.getElementById('tst-temp').textContent = `${tstTempObj.value}°C`;
+        }
+      }
+
+      // 渲染天氣警告信號 (warnsum)
+      const warnListEl = document.getElementById('weather-warnings-list');
+      const countBadgeEl = document.getElementById('warning-count-badge');
+
+      if (warn && typeof warn === 'object' && Object.keys(warn).length > 0) {
+        const activeWarnings = Object.values(warn).filter(w => w && (w.name || w.code));
+        if (activeWarnings.length > 0) {
+          countBadgeEl.textContent = `${activeWarnings.length} 項生效中`;
+          countBadgeEl.className = 'text-[11px] px-2 py-0.5 rounded-full bg-red-600 text-white font-bold animate-pulse';
+
+          warnListEl.innerHTML = activeWarnings.map(w => {
+            const label = w.type ? `${w.name} (${w.type})` : w.name;
+            return `
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-950/90 border border-amber-500/60 text-amber-200 font-bold text-xs">
+                <span>⚠️</span>
+                <span>${label}</span>
+              </span>
+            `;
+          }).join('');
+          return;
+        }
+      }
+
+      // 無生效警告
+      countBadgeEl.textContent = '正常';
+      countBadgeEl.className = 'text-[11px] px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-300 border border-emerald-500/30';
+      warnListEl.innerHTML = `<span class="text-slate-400">現時沒有生效的天氣警告信號</span>`;
+    }
+
+    /**
+     * ============================================================================
+     * 7. 應用程式初始化 (Initialization)
+     * ============================================================================
+     */
+    window.addEventListener('DOMContentLoaded', () => {
+      // 套用儲存的通勤方向
+      setDirection(STATE.direction);
+
+      // 啟動香港時間每秒跳動
+      tickClockAndCountdown();
+      setInterval(tickClockAndCountdown, 1000);
+
+      // 首次載入實時列車與天氣數據
+      fetchAllData();
+    });
+  </script>
+</body>
+</html>
